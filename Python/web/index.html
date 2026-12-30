@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Binary Art</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one terminal screen on top, a compact control deck under it. Deliberately single dark theme, like a terminal. */
+:root {
+  --bg: #090d12;
+  --panel: #0e141b;
+  --bar: #131b24;
+  --line: #22303d;
+  --fg: #d9e4ee;
+  --muted: #8194a7;
+  --ink: #120f0a;
+  --accent: rgb(120, 215, 255);
+  --font-ui: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+html, body { background: var(--bg); color: var(--fg); }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+body {
+  font-family: var(--font-ui);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 32px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+h1 b { color: var(--accent); font-family: var(--font-mono); font-weight: 700; }
+.tag { color: var(--muted); font-size: 0.9rem; }
+
+.term { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; min-width: 0; }
+.term-bar {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--bar); border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted);
+}
+.dots { display: flex; gap: 6px; flex: none; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); display: block; }
+.term-bar .cmd { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.term-bar .dim { flex: none; font-variant-numeric: tabular-nums; }
+.screen { padding: 12px; min-height: 180px; position: relative; }
+.screen.drag { outline: 2px dashed var(--accent); outline-offset: -8px; }
+pre#art {
+  margin: 0; font-family: var(--font-mono); font-weight: 500;
+  line-height: 1.15; white-space: pre; overflow: hidden; color: var(--accent);
+}
+.cursor { display: inline-block; width: 0.6em; height: 1em; vertical-align: -0.12em; background: var(--accent); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.status { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); padding: 0 12px 12px; }
+.status.err { color: #ff8a8a; }
+
+.deck { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.group { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); display: flex; justify-content: space-between; }
+.label output { font-family: var(--font-mono); text-transform: none; letter-spacing: 0; color: var(--fg); font-variant-numeric: tabular-nums; }
+
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn {
+  font: 700 1rem var(--font-ui); border-radius: 8px; padding: 12px 18px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bar); color: var(--fg); min-height: 46px;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--ink); flex: 1 1 180px; }
+.btn:focus-visible, .chip input:focus-visible + span, .seg input:focus-visible + span, input[type=range]:focus-visible, .check input:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+#file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip input, .seg input { position: absolute; opacity: 0; pointer-events: none; }
+.chip span {
+  display: block; width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+  background: var(--c); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--line);
+}
+.chip input:checked + span { box-shadow: 0 0 0 2px var(--fg); }
+
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg label { flex: 1; }
+.seg span { display: block; text-align: center; padding: 10px 6px; cursor: pointer; font-size: 0.92rem; color: var(--muted); }
+.seg input:checked + span { background: var(--bar); color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+
+input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 0.95rem; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); margin: 1px 0 0; flex: none; }
+.check small { display: block; color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+
+@media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1><b>01</b> Binary Art</h1>
+    <span class="tag">Turn any photo into glowing 0s and 1s</span>
+  </header>
+
+  <section class="term" aria-label="Output">
+    <div class="term-bar">
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="cmd" id="cmd">binary_art heart</span>
+      <span class="dim" id="dim"></span>
+    </div>
+    <div class="screen" id="screen">
+      <pre id="art" aria-label="Binary art of the chosen image"><span class="cursor" id="cursor"></span></pre>
+    </div>
+    <div class="status" id="status">A heart to start. Tap “Choose photo” to make your own.</div>
+  </section>
+
+  <section class="deck">
+    <div class="group">
+      <div class="actions">
+        <label class="btn primary" for="file" role="button" tabindex="0" id="pick">Choose photo</label>
+        <input type="file" id="file" accept="image/*">
+        <button class="btn" id="replay" type="button">Replay</button>
+      </div>
+      <label class="check" for="invert">
+        <input type="checkbox" id="invert">
+        <span>Swap light and dark<small>Use this when the photo has a white background.</small></span>
+      </label>
+    </div>
+
+    <div class="group">
+      <div class="label">Colour</div>
+      <div class="chips" id="colors" role="radiogroup" aria-label="Colour"></div>
+      <div class="label" style="margin-top:6px">Speed</div>
+      <div class="seg" role="radiogroup" aria-label="Speed">
+        <label><input type="radio" name="speed" id="sp-slow" value="60"><span>Slow</span></label>
+        <label><input type="radio" name="speed" id="sp-normal" value="20" checked><span>Normal</span></label>
+        <label><input type="radio" name="speed" id="sp-fast" value="5"><span>Fast</span></label>
+      </div>
+    </div>
+
+    <div class="group">
+      <label class="label" for="cols">Detail <output id="colsOut" for="cols"></output></label>
+      <input type="range" id="cols" min="30" max="160" step="2">
+      <div class="tag" style="font-size:0.82rem">More columns shows more detail but makes the digits smaller.</div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const COLORS = {
+    cyan: [120, 215, 255], blue: [90, 150, 255], green: [80, 250, 123],
+    amber: [255, 176, 0], red: [255, 90, 90], magenta: [255, 121, 198],
+    white: [240, 240, 240],
+  };
+  const LH = 1.15;
+  const $ = (id) => document.getElementById(id);
+  const art = $("art"), cursor = $("cursor"), screen = $("screen"), status = $("status");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const state = {
+    src: null, name: "heart",
+    cols: innerWidth < 600 ? 64 : 110,
+    color: "red", invert: false, delay: 20,
+  };
+  let charW = 0.6, rows = [], raf = 0;
+
+  // ---- controls ----
+  const chipWrap = $("colors");
+  for (const [name, rgb] of Object.entries(COLORS)) {
+    const l = document.createElement("label");
+    l.className = "chip"; l.title = name;
+    l.innerHTML = `<input type="radio" name="color" id="c-${name}" value="${name}"${name === state.color ? " checked" : ""} aria-label="${name}"><span style="--c: rgb(${rgb})"></span>`;
+    chipWrap.appendChild(l);
+  }
+  chipWrap.addEventListener("change", (e) => { state.color = e.target.value; render(); });
+  document.querySelectorAll('input[name=speed]').forEach((r) =>
+    r.addEventListener("change", () => { state.delay = +r.value; play(); }));
+  const colsIn = $("cols");
+  colsIn.value = state.cols; $("colsOut").textContent = state.cols + " columns";
+  colsIn.addEventListener("input", () => { $("colsOut").textContent = colsIn.value + " columns"; });
+  colsIn.addEventListener("change", () => { state.cols = +colsIn.value; render(); });
+  $("invert").addEventListener("change", (e) => { state.invert = e.target.checked; render(); });
+  $("replay").addEventListener("click", play);
+  $("pick").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+  $("file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadFile(f); e.target.value = ""; });
+
+  ["dragenter", "dragover"].forEach((t) => screen.addEventListener(t, (e) => { e.preventDefault(); screen.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach((t) => screen.addEventListener(t, () => screen.classList.remove("drag")));
+  screen.addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+  async function loadFile(file) {
+    status.classList.remove("err");
+    status.textContent = "Reading " + file.name + "…";
+    try {
+      let img;
+      if (window.createImageBitmap) {
+        try { img = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (_) { img = null; }
+      }
+      if (!img) {
+        img = await new Promise((res, rej) => {
+          const i = new Image(); const u = URL.createObjectURL(file);
+          i.onload = () => { URL.revokeObjectURL(u); res(i); };
+          i.onerror = () => { URL.revokeObjectURL(u); rej(new Error("decode")); };
+          i.src = u;
+        });
+      }
+      state.src = img; state.name = file.name;
+      status.textContent = file.name;
+      render();
+    } catch (_) {
+      status.classList.add("err");
+      status.textContent = "Couldn't open that file. Pick a JPG or PNG photo.";
+    }
+  }
+
+  // ---- the same pipeline as binary_art.py ----
+  function toRows(src, cols, invert, rgb) {
+    const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+    const aspect = charW / LH;
+    const h = Math.max(1, Math.round(sh / sw * cols * aspect));
+    const bg = invert ? "#fff" : "#000";
+
+    // Step down by halves for a smooth (Lanczos-like) shrink
+    let cur = src, cw = sw, ch = sh;
+    const draw = (w, hh) => {
+      const c = document.createElement("canvas"); c.width = w; c.height = hh;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+      x.fillStyle = bg; x.fillRect(0, 0, w, hh);
+      x.drawImage(cur, 0, 0, w, hh);
+      return c;
+    };
+    while (cw / 2 > cols * 2 && ch / 2 > h * 2) {
+      cw = Math.round(cw / 2); ch = Math.round(ch / 2); cur = draw(cw, ch);
+    }
+    const out = draw(cols, h);
+    const d = out.getContext("2d").getImageData(0, 0, cols, h).data;
+    const n = cols * h;
+    let g = new Float32Array(n);
+    for (let i = 0; i < n; i++) g[i] = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000;
+
+    // autocontrast, 1% cutoff
+    const hist = new Array(256).fill(0);
+    for (let i = 0; i < n; i++) hist[Math.round(g[i])]++;
+    const cut = n * 0.01;
+    let lo = 0, acc = 0; while (lo < 255 && acc + hist[lo] <= cut) acc += hist[lo++];
+    let hi = 255; acc = 0; while (hi > 0 && acc + hist[hi] <= cut) acc += hist[hi--];
+    if (hi > lo) { const s = 255 / (hi - lo); for (let i = 0; i < n; i++) g[i] = Math.min(255, Math.max(0, (g[i] - lo) * s)); }
+
+    // unsharp mask (radius 1, 120%, threshold 2)
+    const at = (x, y) => g[Math.min(h - 1, Math.max(0, y)) * cols + Math.min(cols - 1, Math.max(0, x))];
+    const sharp = new Float32Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < cols; x++) {
+      const b = (at(x-1,y-1) + 2*at(x,y-1) + at(x+1,y-1) + 2*at(x-1,y) + 4*at(x,y) + 2*at(x+1,y) + at(x-1,y+1) + 2*at(x,y+1) + at(x+1,y+1)) / 16;
+      const v = g[y * cols + x], diff = v - b;
+      sharp[y * cols + x] = Math.abs(diff) >= 2 ? Math.min(255, Math.max(0, v + diff * 1.2)) : v;
+    }
+    g = sharp;
+
+    const lines = [];
+    for (let y = 0; y < h; y++) {
+      let html = "", run = "", runColor = null;
+      const flush = () => { if (run) html += runColor ? `<span style="color:${runColor}">${run}</span>` : run; run = ""; };
+      for (let x = 0; x < cols; x++) {
+        let v = Math.round(g[y * cols + x]);
+        if (invert) v = 255 - v;
+        if (v < 24) { if (runColor !== null) { flush(); runColor = null; } run += " "; continue; }
+        const level = (Math.floor(v / 8) * 8 + 7) / 255;
+        const c = `rgb(${rgb.map((k) => Math.round(k * level)).join(",")})`;
+        if (c !== runColor) { flush(); runColor = c; }
+        run += v >= 150 ? "0" : "1";
+      }
+      flush();
+      lines.push(html);
+    }
+    return { lines, h };
+  }
+
+  function fit() {
+    const w = screen.clientWidth - 24;
+    art.style.fontSize = Math.max(2, w / (state.cols * charW)) + "px";
+  }
+
+  function render() {
+    if (!state.src) return;
+    const rgb = COLORS[state.color];
+    document.documentElement.style.setProperty("--accent", `rgb(${rgb})`);
+    const res = toRows(state.src, state.cols, state.invert, rgb);
+    rows = res.lines;
+    $("cmd").textContent = "binary_art " + state.name;
+    $("dim").textContent = state.cols + "×" + res.h;
+    fit();
+    play();
+  }
+
+  function play() {
+    cancelAnimationFrame(raf);
+    art.textContent = ""; art.appendChild(cursor);
+    if (reduced) { cursor.insertAdjacentHTML("beforebegin", rows.join("\n") + "\n"); return; }
+    let i = 0; const start = performance.now();
+    const tick = (t) => {
+      const target = Math.min(rows.length, Math.floor((t - start) / state.delay) + 1);
+      let html = "";
+      while (i < target) html += rows[i++] + "\n";
+      if (html) cursor.insertAdjacentHTML("beforebegin", html);
+      if (i < rows.length) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  }
+
+  // A built-in sample so the page shows something straight away
+  function sample() {
+    const c = document.createElement("canvas"); c.width = 640; c.height = 480;
+    const x = c.getContext("2d");
+    x.fillStyle = "#000"; x.fillRect(0, 0, 640, 480);
+    const cx = 320, cy = 225;
+
+    // Classic heart curve, scaled from its -16..16 / -17..12 unit box
+    const heart = (s) => {
+      x.beginPath();
+      for (let t = 0; t <= Math.PI * 2 + 0.01; t += 0.02) {
+        const hx = 16 * Math.sin(t) ** 3;
+        const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+        const px = cx + hx * s, py = cy - hy * s;
+        t === 0 ? x.moveTo(px, py) : x.lineTo(px, py);
+      }
+      x.closePath();
+    };
+
+    // Soft glow around it
+    const glow = x.createRadialGradient(cx, cy, 120, cx, cy, 260);
+    glow.addColorStop(0, "rgba(255,255,255,0.18)"); glow.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = glow; x.fillRect(0, 0, 640, 480);
+
+    // Main heart, lit from the upper left
+    const g = x.createRadialGradient(cx - 80, cy - 80, 10, cx, cy, 230);
+    g.addColorStop(0, "#ffffff"); g.addColorStop(0.5, "#c8c8c8"); g.addColorStop(1, "#5a5a5a");
+    heart(11.5); x.fillStyle = g; x.fill();
+
+    // Dark inner outline for a second, smaller heart
+    heart(8); x.strokeStyle = "#000"; x.lineWidth = 6; x.stroke();
+
+    // Shine on the upper-left lobe
+    x.fillStyle = "#fff"; x.beginPath(); x.ellipse(cx - 95, cy - 95, 28, 14, -0.7, 0, Math.PI * 2); x.fill();
+
+    // A few sparkles around it
+    const spark = (sx, sy, r) => {
+      x.fillStyle = "#fff"; x.beginPath();
+      x.moveTo(sx, sy - r); x.lineTo(sx + r * 0.25, sy - r * 0.25); x.lineTo(sx + r, sy);
+      x.lineTo(sx + r * 0.25, sy + r * 0.25); x.lineTo(sx, sy + r); x.lineTo(sx - r * 0.25, sy + r * 0.25);
+      x.lineTo(sx - r, sy); x.lineTo(sx - r * 0.25, sy - r * 0.25); x.closePath(); x.fill();
+    };
+    spark(110, 90, 22); spark(540, 120, 16); spark(560, 380, 20); spark(90, 360, 14);
+    return c;
+  }
+
+  new ResizeObserver(fit).observe(screen);
+  const start = () => {
+    const m = document.createElement("canvas").getContext("2d");
+    m.font = `500 100px "JetBrains Mono", ui-monospace, monospace`;
+    charW = m.measureText("0").width / 100 || 0.6;
+    state.src = sample();
+    render();
+  };
+  (document.fonts && document.fonts.load) ? document.fonts.load('500 16px "JetBrains Mono"').then(start, start) : start();
+})();
+</script>
+</body>
+</html>
